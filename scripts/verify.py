@@ -90,6 +90,9 @@ def main() -> None:
     for marker in ['<main id="main-content" tabindex="-1">', 'aria-labelledby="brand-name"', 'id="brand-name"']:
         if marker not in html:
             errors.append(f"본문 또는 홈 링크의 키보드 탐색 표식 누락: {marker}")
+    for marker in ['id="share-link-dialog" aria-labelledby="share-link-heading"', 'id="share-link-input" type="url" readonly']:
+        if marker not in html:
+            errors.append(f"수동 공유 주소 표식 누락: {marker}")
     if len(re.findall(r'</svg>\s*이 노래 공유하기\s*</button>', html)) != 2:
         errors.append("곡별 공유 버튼 문구가 두 화면에 정확히 한 번씩 있지 않습니다.")
     for marker in ['<span class="hero-title-line">읽고 남은 마음을</span>','<span class="hero-title-line">노래로 기억하는 공간</span>']:

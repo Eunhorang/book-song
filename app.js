@@ -70,6 +70,9 @@
     playerHook: document.querySelector("#player-hook"),
     shareButtons: Array.from(document.querySelectorAll("[data-share-track]")),
     shareStatus: document.querySelector("#share-status"),
+    shareLinkDialog: document.querySelector("#share-link-dialog"),
+    shareLinkInput: document.querySelector("#share-link-input"),
+    shareLinkClose: document.querySelector("#share-link-close"),
     sourceSwitch: document.querySelector("#source-switch"),
     mediaStage: document.querySelector("#media-stage"),
     mainPlayer: document.querySelector("#main-player"),
@@ -172,8 +175,13 @@
   const updateShareButtons = (track) => {
     for (const button of elements.shareButtons) {
       button.disabled = !track;
-      button.removeAttribute("aria-busy");
-      button.removeAttribute("aria-disabled");
+      if (shareInProgress) {
+        button.setAttribute("aria-busy", "true");
+        button.setAttribute("aria-disabled", "true");
+      } else {
+        button.removeAttribute("aria-busy");
+        button.removeAttribute("aria-disabled");
+      }
       if (!track) {
         button.setAttribute("aria-label", "이 노래 공유하기");
         button.removeAttribute("title");
@@ -191,20 +199,26 @@
     elements.shareStatus.dataset.visible = "true";
     shareStatusTimer = window.setTimeout(() => {
       elements.shareStatus.dataset.visible = "false";
+      text(elements.shareStatus, "");
     }, 4000);
   };
 
   const copyWithTemporaryInput = (value) => {
+    const previousFocus = document.activeElement;
     const input = document.createElement("textarea");
     input.className = "clipboard-copy-helper";
     input.value = value;
-    input.setAttribute("readonly", "");
+    input.readOnly = true;
+    input.tabIndex = -1;
     document.body.append(input);
-    input.select();
-    input.setSelectionRange(0, input.value.length);
-    const copied = document.execCommand("copy");
-    input.remove();
-    if (!copied) throw new Error("copy-command-failed");
+    try {
+      input.focus({ preventScroll: true });
+      input.select();
+      if (!document.execCommand("copy")) throw new Error("copy-command-failed");
+    } finally {
+      input.remove();
+      if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
+    }
   };
 
   const copyShareUrl = async (value) => {
@@ -223,15 +237,26 @@
     typeof navigator.share === "function" &&
     (navigator.maxTouchPoints > 0 || window.matchMedia("(pointer: coarse)").matches);
 
+  const showManualShareLink = (url) => {
+    if (typeof elements.shareLinkDialog.showModal !== "function") {
+      window.prompt("이 노래를 공유하려면 주소를 복사해 주세요.", url);
+      return;
+    }
+    elements.shareLinkInput.value = url;
+    elements.shareLinkDialog.showModal();
+    elements.shareLinkInput.focus({ preventScroll: true });
+    elements.shareLinkInput.select();
+  };
+
   const shareSelectedTrack = async () => {
     const track = selectedTrack();
     if (!track || shareInProgress) return;
     shareInProgress = true;
     const payload = sharePayloadForTrack(track);
-    for (const button of elements.shareButtons) {
-      button.setAttribute("aria-disabled", "true");
-      button.setAttribute("aria-busy", "true");
-    }
+    window.clearTimeout(shareStatusTimer);
+    elements.shareStatus.dataset.visible = "false";
+    text(elements.shareStatus, "");
+    updateShareButtons(track);
     try {
       if (shouldUseNativeShare()) {
         try {
@@ -239,7 +264,7 @@
           showShareStatus(`〈${track.title}〉 공유를 완료했습니다.`);
           return;
         } catch (error) {
-          if (error.name === "AbortError") {
+          if (error?.name === "AbortError") {
             showShareStatus(`〈${track.title}〉 공유를 취소했습니다.`);
             return;
           }
@@ -248,7 +273,7 @@
       await copyShareUrl(payload.url);
       showShareStatus(`〈${track.title}〉 링크를 복사했습니다.`);
     } catch (error) {
-      showShareStatus("링크를 복사하지 못했습니다. 주소 표시줄의 링크를 복사해 주세요.");
+      showManualShareLink(payload.url);
     } finally {
       shareInProgress = false;
       updateShareButtons(selectedTrack());
@@ -1775,6 +1800,7 @@
       if (player && isActiveLocalPlayer(player) && player.paused) playLocalMedia(player);
     });
     for (const button of elements.shareButtons) button.addEventListener("click", shareSelectedTrack);
+    elements.shareLinkClose.addEventListener("click", () => elements.shareLinkDialog.close());
     elements.editorialJournalLink.addEventListener("click", openSelectedTrackJournal);
     elements.shuffleButton.addEventListener("click", () => {
       if (state.playlistMode === "shuffle") {

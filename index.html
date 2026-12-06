@@ -353,6 +353,22 @@
       </div>
     </dialog>
 
+    <dialog class="clear-personal-library-dialog" id="share-link-dialog" aria-labelledby="share-link-heading" aria-describedby="share-link-description">
+      <div class="clear-personal-library-content">
+        <h2 id="share-link-heading">이 노래 공유하기</h2>
+        <p id="share-link-description">자동 복사가 되지 않았습니다. 아래 주소를 복사해 주세요.</p>
+        <div class="clear-personal-library-actions">
+          <label class="search-field" for="share-link-input">
+            <span class="visually-hidden">곡별 공유 주소</span>
+            <input id="share-link-input" type="url" readonly>
+          </label>
+        </div>
+        <div class="clear-personal-library-actions">
+          <button class="button button-secondary" id="share-link-close" type="button">닫기</button>
+        </div>
+      </div>
+    </dialog>
+
     <section class="interpretation section-shell view-panel" id="interpretation" data-view-panel="meaning" aria-labelledby="interpretation-heading" hidden>
       <article class="editorial-detail">
         <header class="editorial-masthead">
@@ -454,6 +470,6 @@
   </footer>
 
   <noscript>이 웹사이트에서 노래 목록을 살펴보려면 JavaScript를 켜 주세요.</noscript>
-  <script src="./app.js?v=20261206-audit3" defer></script>
+  <script src="./app.js?v=20261206-audit4" defer></script>
 </body>
 </html>
