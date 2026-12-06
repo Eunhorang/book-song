@@ -423,6 +423,14 @@
     }
   };
 
+  const keepAfterStorageFailure = (hasStoredRecord, wasAvailable) => {
+    try {
+      return hasStoredRecord();
+    } catch {
+      return wasAvailable;
+    }
+  };
+
   const openTrackInLibrary = (trackId) => {
     const track = state.tracks.find((item) => item.id === trackId);
     if (!track) return;
@@ -625,16 +633,23 @@
     const reflection = state.personalReflections[track.id];
     if (!reflection) return;
     if (!window.confirm(`〈${track.title}〉에 남긴 한 줄을 이 기기에서 지울까요?`)) return;
+    const wasAvailable = state.reflectionStorageAvailable;
     delete state.personalReflections[track.id];
     const deleted = persistPersonalReflections();
-    if (!deleted) state.personalReflections[track.id] = reflection;
+    const keep = !deleted && keepAfterStorageFailure(
+      () => Boolean(parsePersonalReflections(localStorage.getItem(PERSONAL_REFLECTIONS_KEY))[track.id]),
+      wasAvailable,
+    );
+    if (keep) state.personalReflections[track.id] = reflection;
     renderPersonalLibrary();
-    if (deleted) selectJournalTrack(track.id, { focus: true });
+    if (!keep) selectJournalTrack(track.id, { focus: true });
     showJournalActionStatus(
       elements.journalEditorStatus,
       deleted
         ? `〈${track.title}〉에 남긴 한 줄을 지웠습니다.`
-        : "브라우저에 저장된 한 줄을 지우지 못했습니다. 기록을 그대로 두었습니다.",
+        : keep
+          ? "한 줄을 지우지 못했습니다. 목록에서 다시 열 수 있습니다."
+          : "이 화면에서 한 줄을 지웠습니다. 브라우저 저장소의 삭제 결과는 확인할 수 없습니다.",
       deleted ? "notice" : "warning",
     );
   };
@@ -766,12 +781,18 @@
   const clearPersonalLibrary = () => {
     const previousLibrary = state.personalLibrary;
     const previousReflections = state.personalReflections;
+    const couldReadLibrary = state.personalStorageAvailable;
+    const couldReadReflections = state.reflectionStorageAvailable;
     state.personalLibrary = emptyPersonalLibrary();
     state.personalReflections = {};
     const libraryCleared = persistPersonalLibrary();
     const reflectionsCleared = persistPersonalReflections();
-    if (!libraryCleared) state.personalLibrary = previousLibrary;
-    if (!reflectionsCleared) state.personalReflections = previousReflections;
+    if (!libraryCleared && keepAfterStorageFailure(() => localStorage.getItem(PERSONAL_LIBRARY_KEY) !== null, couldReadLibrary)) {
+      state.personalLibrary = previousLibrary;
+    }
+    if (!reflectionsCleared && keepAfterStorageFailure(() => localStorage.getItem(PERSONAL_REFLECTIONS_KEY) !== null, couldReadReflections)) {
+      state.personalReflections = previousReflections;
+    }
     renderPersonalLibrary();
     if (!journalEditorDirty) selectJournalTrack(elements.journalTrackSelect.value || state.selectedId);
     else syncJournalEditorActions();
@@ -780,7 +801,9 @@
       elements.journalManagementStatus,
       cleared
         ? "이 기기의 마음에 담은 노래, 최근 들은 노래와 한 줄 기록을 모두 지웠습니다."
-        : "지우지 못한 기록이 있습니다. 목록에서 확인해 주세요.",
+        : personalRecordsAreEmpty()
+          ? "이 화면의 기록을 지웠습니다. 브라우저 저장소의 삭제 결과는 확인할 수 없습니다."
+          : "지우지 못한 기록이 있습니다. 목록에서 확인해 주세요.",
       cleared ? "notice" : "warning",
     );
   };
@@ -832,7 +855,7 @@
         elements.journalEditorStatus,
         reflectionConflict
           ? "다른 탭에서 같은 곡의 한 줄이 바뀌었습니다. 지금 문장을 저장하면 다른 탭의 문장을 덮어씁니다."
-          : "다른 탭의 변경은 목록에 반영했습니다. 입력 중인 문장은 그대로 있습니다.",
+          : "다른 탭의 변경을 목록에 반영했습니다. 입력 중인 문장은 계속 편집할 수 있습니다.",
         reflectionConflict ? "warning" : "notice",
       );
     } else {
