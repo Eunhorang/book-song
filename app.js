@@ -95,7 +95,6 @@
     resultCount: document.querySelector("#result-count"),
     noResults: document.querySelector("#no-results"),
     libraryJournalStatus: document.querySelector("#library-journal-status"),
-    personalLibraryHeading: document.querySelector("#personal-library-heading"),
     personalLibraryStatus: document.querySelector("#personal-library-status"),
     favoriteTrackList: document.querySelector("#favorite-track-list"),
     favoriteTrackCount: document.querySelector("#favorite-track-count"),
@@ -113,10 +112,13 @@
     journalTrackQuestion: document.querySelector("#journal-track-question"),
     journalReflectionInput: document.querySelector("#journal-reflection-input"),
     journalReflectionCharacterCount: document.querySelector("#journal-reflection-character-count"),
+    journalEditorStatus: document.querySelector("#journal-editor-status"),
     saveJournalReflection: document.querySelector("#save-journal-reflection"),
     deleteJournalReflection: document.querySelector("#delete-journal-reflection"),
     journalReflectionList: document.querySelector("#journal-reflection-list"),
     exportJournalButton: document.querySelector("#export-journal-button"),
+    journalManagementHeading: document.querySelector("#journal-management-heading"),
+    journalManagementStatus: document.querySelector("#journal-management-status"),
     detailNumber: document.querySelector("#detail-number"),
     detailTitle: document.querySelector("#detail-title"),
     detailSource: document.querySelector("#detail-source"),
@@ -287,6 +289,7 @@
     const validIds = new Set(state.tracks.map((track) => track.id));
     const normalizedIds = [];
     for (const value of values) {
+      if (typeof value !== "string" && !Number.isInteger(value)) continue;
       const normalized = normalizeRequestedTrackId(String(value));
       if (!validIds.has(normalized) || normalizedIds.includes(normalized)) continue;
       normalizedIds.push(normalized);
@@ -322,12 +325,21 @@
   const personalRecordsAreEmpty = () =>
     personalLibraryIsEmpty() && reflectionEntries().length === 0;
 
-  const setPersonalLibraryStatus = (message, kind = "notice") => {
+  const setRecordStatus = (status, message, kind = "notice") => {
+    text(status, message);
+    if (message) status.dataset.kind = kind;
+    else status.removeAttribute("data-kind");
+  };
+
+  const setPersonalLibraryStatus = (message, kind) => {
     for (const status of [elements.personalLibraryStatus, elements.libraryJournalStatus]) {
-      text(status, message);
-      if (message) status.dataset.kind = kind;
-      else status.removeAttribute("data-kind");
+      setRecordStatus(status, message, kind);
     }
+  };
+
+  const showJournalActionStatus = (status, message, kind) => {
+    setRecordStatus(status, message, kind);
+    text(elements.viewStatus, message);
   };
 
   const loadPersonalLibrary = () => {
@@ -370,7 +382,8 @@
       const rawUpdatedAt = typeof entry === "object" && typeof entry?.updatedAt === "string"
         ? entry.updatedAt
         : "";
-      const updatedAt = Number.isNaN(Date.parse(rawUpdatedAt)) ? "" : rawUpdatedAt;
+      const date = new Date(rawUpdatedAt);
+      const updatedAt = Number.isNaN(date.getTime()) ? "" : date.toISOString();
       normalized[trackId] = { text: reflectionText, updatedAt };
     }
     return normalized;
@@ -465,6 +478,23 @@
     text(elements.journalReflectionCharacterCount, `${count}/${REFLECTION_CHARACTER_LIMIT}`);
   };
 
+  const syncJournalEditorActions = () => {
+    const hasReflection = Boolean(state.personalReflections[journalEditorTrackId]);
+    elements.deleteJournalReflection.disabled = !hasReflection;
+    text(elements.saveJournalReflection, hasReflection ? "한 줄 고쳐 저장하기" : "한 줄 저장하기");
+  };
+
+  const focusJournalEditor = () => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    elements.journalReflectionInput.scrollIntoView({ block: "center", behavior: reducedMotion ? "instant" : "smooth" });
+    elements.journalReflectionInput.focus({ preventScroll: true });
+  };
+
+  const focusJournalManagement = () => {
+    elements.journalManagementHeading.scrollIntoView({ block: "nearest", behavior: "instant" });
+    focusTemporarily(elements.journalManagementHeading);
+  };
+
   const selectJournalTrack = (trackId, options = {}) => {
     const track = state.tracks.find((item) => item.id === trackId) || state.tracks[0];
     if (!track) return;
@@ -475,29 +505,15 @@
     const reflection = state.personalReflections[track.id]?.text || "";
     elements.journalReflectionInput.value = reflection;
     elements.journalReflectionInput.setCustomValidity("");
-    elements.deleteJournalReflection.disabled = !reflection;
-    text(elements.saveJournalReflection, reflection ? "한 줄 고쳐 저장하기" : "한 줄 저장하기");
+    syncJournalEditorActions();
+    setRecordStatus(elements.journalEditorStatus, "");
     updateReflectionCharacterCount();
-    if (options.focus) {
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      elements.journalReflectionInput.scrollIntoView({
-        block: "center",
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
-      elements.journalReflectionInput.focus({ preventScroll: true });
-    }
+    if (options.focus) focusJournalEditor();
   };
 
   const requestJournalTrackSelection = (trackId, options = {}) => {
     if (journalEditorDirty && trackId === journalEditorTrackId) {
-      if (options.focus) {
-        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        elements.journalReflectionInput.scrollIntoView({
-          block: "center",
-          behavior: reducedMotion ? "auto" : "smooth",
-        });
-        elements.journalReflectionInput.focus({ preventScroll: true });
-      }
+      if (options.focus) focusJournalEditor();
       return true;
     }
     if (
@@ -551,15 +567,15 @@
 
     const actions = document.createElement("div");
     actions.className = "journal-reflection-card-actions";
-    const playButton = document.createElement("button");
-    playButton.type = "button";
-    playButton.textContent = "이 노래 듣기";
-    playButton.addEventListener("click", () => openTrackInLibrary(track.id));
+    const libraryButton = document.createElement("button");
+    libraryButton.type = "button";
+    libraryButton.textContent = "보관함에서 보기";
+    libraryButton.addEventListener("click", () => openTrackInLibrary(track.id));
     const editButton = document.createElement("button");
     editButton.type = "button";
     editButton.textContent = "한 줄 고치기";
     editButton.addEventListener("click", () => requestJournalTrackSelection(track.id, { focus: true }));
-    actions.append(playButton, editButton);
+    actions.append(libraryButton, editButton);
 
     article.append(header, quote, actions);
     return article;
@@ -594,26 +610,31 @@
     const saved = persistPersonalReflections();
     renderPersonalLibrary();
     selectJournalTrack(track.id);
-    setPersonalLibraryStatus(
+    showJournalActionStatus(
+      elements.journalEditorStatus,
       saved
         ? `〈${track.title}〉에 남긴 한 줄을 이 브라우저에 저장했습니다.`
-        : `〈${track.title}〉의 한 줄을 현재 화면에만 저장했습니다. 브라우저 설정 때문에 다음 방문에는 유지되지 않을 수 있습니다.`,
+        : `〈${track.title}〉의 한 줄을 이 화면에만 남겼습니다. 페이지를 닫으면 사라질 수 있습니다.`,
       saved ? "notice" : "warning",
     );
   };
 
   const deleteJournalReflection = () => {
     const track = state.tracks.find((item) => item.id === elements.journalTrackSelect.value);
-    if (!track || !state.personalReflections[track.id]) return;
+    if (!track) return;
+    const reflection = state.personalReflections[track.id];
+    if (!reflection) return;
     if (!window.confirm(`〈${track.title}〉에 남긴 한 줄을 이 기기에서 지울까요?`)) return;
     delete state.personalReflections[track.id];
     const deleted = persistPersonalReflections();
+    if (!deleted) state.personalReflections[track.id] = reflection;
     renderPersonalLibrary();
-    selectJournalTrack(track.id);
-    setPersonalLibraryStatus(
+    if (deleted) selectJournalTrack(track.id, { focus: true });
+    showJournalActionStatus(
+      elements.journalEditorStatus,
       deleted
         ? `〈${track.title}〉에 남긴 한 줄을 지웠습니다.`
-        : "현재 화면의 한 줄은 지웠지만 브라우저 저장소를 변경하지 못했습니다.",
+        : "브라우저에 저장된 한 줄을 지우지 못했습니다. 기록을 그대로 두었습니다.",
       deleted ? "notice" : "warning",
     );
   };
@@ -651,7 +672,8 @@
       lines.push("아직 남긴 문장이 없습니다.");
     } else {
       for (const { track, reflection } of entries) {
-        lines.push(`### ${track.id}. ${track.title}`, "", `> ${reflection.text}`, "", `- 마지막 저장: ${reflectionDateLabel(reflection.updatedAt)}`, "");
+        const quote = reflection.text.split(/\r?\n/).map((line) => `> ${line}`);
+        lines.push(`### ${track.id}. ${track.title}`, "", ...quote, "", `- 마지막 저장: ${reflectionDateLabel(reflection.updatedAt)}`, "");
       }
     }
     const blob = new Blob([`${lines.join("\n")}\n`], { type: "text/markdown;charset=utf-8" });
@@ -663,7 +685,7 @@
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
-    setPersonalLibraryStatus("나의 노래 기록을 Markdown 파일로 내보냈습니다.");
+    showJournalActionStatus(elements.journalManagementStatus, "나의 노래 기록을 Markdown 파일로 내보냈습니다.");
   };
 
   const syncFavoriteButtons = () => {
@@ -672,20 +694,21 @@
       const track = state.tracks.find((item) => item.id === favoriteButton.dataset.favoriteTrack);
       if (!track) continue;
       const isFavorite = favoriteIds.has(track.id);
-      const label = isFavorite ? "마음에서 빼기" : "마음에 담기";
       favoriteButton.setAttribute("aria-pressed", isFavorite ? "true" : "false");
-      favoriteButton.setAttribute("aria-label", `${label}: 〈${track.title}〉`);
-      const labelElement = favoriteButton.querySelector("[data-favorite-label]");
-      if (labelElement) labelElement.textContent = label;
+      favoriteButton.title = isFavorite ? "마음에서 빼기" : "마음에 담기";
     }
   };
 
-  const renderPersonalLibrary = () => {
-    renderPersonalTrackList(
-      elements.favoriteTrackList,
-      state.personalLibrary.favorites,
-      "아직 마음에 담은 노래가 없습니다.",
-    );
+  const renderPersonalLibrary = ({ recentOnly = false } = {}) => {
+    if (!recentOnly) {
+      renderPersonalTrackList(
+        elements.favoriteTrackList,
+        state.personalLibrary.favorites,
+        "아직 마음에 담은 노래가 없습니다.",
+      );
+      renderJournalReflections();
+      syncFavoriteButtons();
+    }
     renderPersonalTrackList(
       elements.recentTrackList,
       state.personalLibrary.recent,
@@ -697,14 +720,12 @@
     text(elements.journalFavoriteCount, `${state.personalLibrary.favorites.length}곡`);
     text(elements.journalRecentCount, `${state.personalLibrary.recent.length}곡`);
     text(elements.journalReflectionCount, `${reflectionCount}개`);
-    text(
+    setRecordStatus(
       elements.libraryJournalStatus,
       `마음에 담은 노래 ${state.personalLibrary.favorites.length}곡 · 최근 들은 노래 ${state.personalLibrary.recent.length}곡 · 남긴 한 줄 ${reflectionCount}개`,
     );
     elements.clearPersonalLibraryButton.disabled = personalRecordsAreEmpty();
     elements.exportJournalButton.disabled = personalRecordsAreEmpty();
-    renderJournalReflections();
-    syncFavoriteButtons();
   };
 
   const toggleFavorite = (trackId) => {
@@ -733,7 +754,7 @@
     if (recent.every((id, index) => id === state.personalLibrary.recent[index])) return;
     state.personalLibrary.recent = recent;
     const saved = persistPersonalLibrary();
-    renderPersonalLibrary();
+    renderPersonalLibrary({ recentOnly: true });
     if (!saved) {
       setPersonalLibraryStatus(
         "브라우저 설정 때문에 최근 들은 노래를 이 기기에 저장하지 못했습니다. 현재 화면에서만 유지됩니다.",
@@ -743,17 +764,23 @@
   };
 
   const clearPersonalLibrary = () => {
+    const previousLibrary = state.personalLibrary;
+    const previousReflections = state.personalReflections;
     state.personalLibrary = emptyPersonalLibrary();
     state.personalReflections = {};
     const libraryCleared = persistPersonalLibrary();
     const reflectionsCleared = persistPersonalReflections();
+    if (!libraryCleared) state.personalLibrary = previousLibrary;
+    if (!reflectionsCleared) state.personalReflections = previousReflections;
     renderPersonalLibrary();
-    selectJournalTrack(elements.journalTrackSelect.value || state.selectedId);
+    if (!journalEditorDirty) selectJournalTrack(elements.journalTrackSelect.value || state.selectedId);
+    else syncJournalEditorActions();
     const cleared = libraryCleared && reflectionsCleared;
-    setPersonalLibraryStatus(
+    showJournalActionStatus(
+      elements.journalManagementStatus,
       cleared
         ? "이 기기의 마음에 담은 노래, 최근 들은 노래와 한 줄 기록을 모두 지웠습니다."
-        : "현재 화면의 기록은 지웠지만 브라우저 저장소 일부를 변경하지 못했습니다.",
+        : "지우지 못한 기록이 있습니다. 목록에서 확인해 주세요.",
       cleared ? "notice" : "warning",
     );
   };
@@ -767,12 +794,12 @@
     }
     if (window.confirm("마음에 담은 노래, 최근 들은 노래와 한 줄 기록을 이 기기에서 모두 지울까요?")) {
       clearPersonalLibrary();
-      elements.personalLibraryHeading.focus({ preventScroll: true });
+      focusJournalManagement();
     }
   };
 
   const syncPersonalLibraryFromStorage = (event) => {
-    if (state.tracks.length === 0) return;
+    if (state.tracks.length === 0 || event.storageArea !== window.localStorage) return;
     let reflectionConflict = false;
     if (event.key === null) {
       const previousText = state.personalReflections[journalEditorTrackId]?.text || "";
@@ -783,7 +810,7 @@
       state.reflectionStorageAvailable = true;
       if (!journalEditorDirty) {
         selectJournalTrack(elements.journalTrackSelect.value || state.selectedId);
-      }
+      } else syncJournalEditorActions();
     } else if (event.key === PERSONAL_LIBRARY_KEY) {
       state.personalLibrary = parsePersonalLibrary(event.newValue);
       state.personalStorageAvailable = true;
@@ -795,19 +822,22 @@
       state.reflectionStorageAvailable = true;
       if (!journalEditorDirty) {
         selectJournalTrack(elements.journalTrackSelect.value || state.selectedId);
-      }
+      } else syncJournalEditorActions();
     } else {
       return;
     }
     renderPersonalLibrary();
-    setPersonalLibraryStatus(
-      reflectionConflict
-        ? "다른 탭에서 같은 곡의 한 줄이 바뀌었습니다. 현재 초안은 유지되며, 저장하면 다른 탭의 문장을 덮어씁니다."
-        : journalEditorDirty
-          ? "다른 탭의 변경을 목록에 반영했습니다. 지금 입력 중인 문장은 저장하기 전까지 편집창에 유지됩니다."
-          : "다른 탭에서 바뀐 이 기기의 노래 기록을 반영했습니다.",
-      reflectionConflict ? "warning" : "notice",
-    );
+    if (journalEditorDirty) {
+      showJournalActionStatus(
+        elements.journalEditorStatus,
+        reflectionConflict
+          ? "다른 탭에서 같은 곡의 한 줄이 바뀌었습니다. 지금 문장을 저장하면 다른 탭의 문장을 덮어씁니다."
+          : "다른 탭의 변경은 목록에 반영했습니다. 입력 중인 문장은 그대로 있습니다.",
+        reflectionConflict ? "warning" : "notice",
+      );
+    } else {
+      setPersonalLibraryStatus("다른 탭에서 바뀐 노래 기록을 반영했습니다.");
+    }
   };
 
   const normalizeView = (value) => (Object.hasOwn(VIEW_LABELS, value) ? value : "home");
@@ -1459,10 +1489,10 @@
     favoriteButton.dataset.favoriteTrack = track.id;
     favoriteButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span class="visually-hidden" data-favorite-label></span>';
     const isFavorite = state.personalLibrary.favorites.includes(track.id);
-    const favoriteLabel = isFavorite ? "마음에서 빼기" : "마음에 담기";
     favoriteButton.setAttribute("aria-pressed", isFavorite ? "true" : "false");
-    favoriteButton.setAttribute("aria-label", `${favoriteLabel}: 〈${track.title}〉`);
-    favoriteButton.querySelector("[data-favorite-label]").textContent = favoriteLabel;
+    favoriteButton.setAttribute("aria-label", `마음에 담기: 〈${track.title}〉`);
+    favoriteButton.querySelector("[data-favorite-label]").textContent = "마음에 담기";
+    favoriteButton.title = isFavorite ? "마음에서 빼기" : "마음에 담기";
     favoriteButton.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1732,12 +1762,8 @@
     if (!requestJournalTrackSelection(state.selectedId)) return;
     setActiveView("journal", { historyMode: "push", focus: false });
     window.requestAnimationFrame(() => {
-      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      elements.journalReflectionInput.scrollIntoView({
-        block: "center",
-        behavior: reducedMotion ? "auto" : "smooth",
-      });
-      elements.journalReflectionInput.focus({ preventScroll: true });
+      if (state.activeView !== "journal") return;
+      focusJournalEditor();
       text(elements.viewStatus, `〈${selectedTrack()?.title || "선택한 노래"}〉에 대한 한 줄 기록으로 이동했습니다.`);
     });
   };
@@ -1784,7 +1810,7 @@
     elements.confirmClearPersonalLibrary.addEventListener("click", () => {
       clearPersonalLibrary();
       elements.clearPersonalLibraryDialog.close("cleared");
-      elements.personalLibraryHeading.focus({ preventScroll: true });
+      focusJournalManagement();
     });
     window.addEventListener("storage", syncPersonalLibraryFromStorage);
     elements.libraryJump.addEventListener("click", () => {
