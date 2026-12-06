@@ -920,8 +920,10 @@ svg {
 }
 
 .hook-quote {
+  --hook-padding-block: 14px;
+  position: relative;
   margin: 20px 0 0;
-  padding: 14px 18px;
+  padding: var(--hook-padding-block) 18px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -935,6 +937,17 @@ svg {
   font-size: 0.95rem;
   font-weight: 620;
   line-height: 1.58;
+}
+
+/* overflow: hidden은 안쪽 여백 끝에서 자르므로 넷째 줄이 아래 여백에 비치지 않도록 같은 색으로 덮습니다. */
+.hook-quote::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--hook-padding-block);
+  background: var(--track-soft);
 }
 
 .player-actions {
@@ -2698,7 +2711,7 @@ noscript {
 
   .hook-quote {
     -webkit-line-clamp: 3;
-    padding: 14px 16px;
+    padding: var(--hook-padding-block) 16px;
   }
 
   .media-empty {
