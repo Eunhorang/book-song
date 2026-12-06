@@ -36,6 +36,7 @@
   const PLAY_COUNTS_ENDPOINT = "https://book-song-plays-api.vercel.app/api/plays";
   const PLAY_QUALIFICATION_SECONDS = 30;
   const PLAY_RETRY_DELAYS = [3000, 10000];
+  const PLAY_REQUEST_TIMEOUT = 8000;
   const PERSONAL_LIBRARY_KEY = "book-song:personal-library:v1";
   const PERSONAL_REFLECTIONS_KEY = "book-song:reflections:v1";
   const RECENT_TRACK_LIMIT = 6;
@@ -142,11 +143,9 @@
   };
 
   const playCountLabel = (trackId) => {
-    const value = Number(state.playCounts[trackId]);
-    if (state.playCountsStatus !== "ready" || !Number.isSafeInteger(value) || value < 0) {
-      return state.playCountsStatus === "unavailable" ? "누적 재생 연결 대기" : "누적 재생 확인 중";
-    }
-    return `누적 재생 ${playCountFormatter.format(value)}회`;
+    const value = state.playCounts[trackId];
+    if (value !== undefined) return `누적 재생 ${playCountFormatter.format(value)}회`;
+    return state.playCountsStatus === "loading" ? "누적 재생 확인 중" : "누적 재생 확인 불가";
   };
 
   const updatePlayCountViews = () => {
@@ -1014,27 +1013,44 @@
   const isActiveLocalPlayer = (player) =>
     player === activeLocalPlayer() && !player.hidden && player.hasAttribute("src");
 
-  const loadPlayCounts = async () => {
+  const fetchPlayCountData = async (options = {}) => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), PLAY_REQUEST_TIMEOUT);
     try {
       const response = await fetch(PLAY_COUNTS_ENDPOINT, {
-        method: "GET",
         headers: { Accept: "application/json" },
+        ...options,
         cache: "no-store",
         credentials: "omit",
+        signal: controller.signal,
       });
-      if (!response.ok) throw new Error("play-count-load-failed");
-      const payload = await response.json();
-      const counts = {};
-      for (const track of state.tracks) {
-        const value = Number(payload.counts?.[track.id]);
-        if (!Number.isSafeInteger(value) || value < 0) throw new Error("invalid-play-count");
-        counts[track.id] = value;
-      }
-      state.playCounts = counts;
-      state.playCountsStatus = "ready";
-    } catch {
-      state.playCountsStatus = "unavailable";
+      if (!response.ok) throw new Error("play-count-request-failed");
+      return await response.json();
+    } finally {
+      window.clearTimeout(timeout);
     }
+  };
+
+  const isValidPlayCount = (value) => Number.isSafeInteger(value) && value >= 0;
+
+  const rememberPlayCount = (trackId, value) => {
+    state.playCounts[trackId] = Math.max(state.playCounts[trackId] ?? 0, value);
+    state.playCountsStatus = "ready";
+  };
+
+  const loadPlayCounts = async () => {
+    try {
+      const payload = await fetchPlayCountData();
+      const counts = payload?.counts;
+      if (!counts || typeof counts !== "object" || Array.isArray(counts)) throw new Error("invalid-play-counts");
+      for (const track of state.tracks) {
+        const value = counts[track.id];
+        if (isValidPlayCount(value)) rememberPlayCount(track.id, value);
+      }
+    } catch {
+      // 조회가 실패해도 이 페이지에서 확인한 횟수는 계속 표시한다.
+    }
+    if (state.playCountsStatus === "loading") state.playCountsStatus = "unavailable";
     updatePlayCountViews();
   };
 
@@ -1063,6 +1079,8 @@
       counted: false,
       sending: false,
       retryTimer: null,
+      retriesExhausted: false,
+      finished: false,
     };
     return playbackQualification;
   };
@@ -1079,6 +1097,7 @@
       !playbackQualification ||
       playbackQualification.trackId !== state.selectedId ||
       playbackQualification.player !== player ||
+      playbackQualification.finished ||
       restartAfterCount
     ) {
       return beginPlaybackQualification(player);
@@ -1087,10 +1106,10 @@
   };
 
   const recordQualifiedPlay = async (session, attempt = 0) => {
-    if (session !== playbackQualification || session.counted || session.sending) return;
+    if (session !== playbackQualification || session.counted || session.sending || session.retriesExhausted) return;
     session.sending = true;
     try {
-      const response = await fetch(PLAY_COUNTS_ENDPOINT, {
+      const payload = await fetchPlayCountData({
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
@@ -1098,26 +1117,24 @@
           eventId: session.eventId,
           playedSeconds: Math.max(PLAY_QUALIFICATION_SECONDS, Math.floor(session.playedSeconds)),
         }),
-        cache: "no-store",
-        credentials: "omit",
       });
-      if (!response.ok) throw new Error("play-count-save-failed");
-      const payload = await response.json();
-      const value = Number(payload.playCount);
-      if (payload.trackId !== session.trackId || !Number.isSafeInteger(value) || value < 0) {
+      const value = payload?.playCount;
+      if (payload?.trackId !== session.trackId || !isValidPlayCount(value)) {
         throw new Error("invalid-play-count-response");
       }
       session.counted = true;
-      state.playCounts[session.trackId] = value;
-      state.playCountsStatus = "ready";
+      rememberPlayCount(session.trackId, value);
       updatePlayCountViews();
     } catch {
-      if (session === playbackQualification && attempt < PLAY_RETRY_DELAYS.length) {
-        session.retryTimer = window.setTimeout(() => {
-          session.retryTimer = null;
-          recordQualifiedPlay(session, attempt + 1);
-        }, PLAY_RETRY_DELAYS[attempt]);
+      if (session !== playbackQualification) return;
+      if (attempt >= PLAY_RETRY_DELAYS.length) {
+        session.retriesExhausted = true;
+        return;
       }
+      session.retryTimer = window.setTimeout(() => {
+        session.retryTimer = null;
+        recordQualifiedPlay(session, attempt + 1);
+      }, PLAY_RETRY_DELAYS[attempt]);
     } finally {
       session.sending = false;
     }
@@ -1134,7 +1151,8 @@
       session.playedSeconds >= PLAY_QUALIFICATION_SECONDS &&
       !session.counted &&
       !session.sending &&
-      !session.retryTimer
+      !session.retryTimer &&
+      !session.retriesExhausted
     ) {
       recordQualifiedPlay(session);
     }
@@ -1797,6 +1815,7 @@
     const bindLocalPlayer = (player, mode) => {
       player.addEventListener("ended", () => {
         if (!isActiveLocalPlayer(player) || !player.ended) return;
+        if (playbackQualification?.player === player) playbackQualification.finished = true;
         updatePlaylistControls();
         if (mode === "audio" && !state.repeatOne) advancePlaylist();
       });
