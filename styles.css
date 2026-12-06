@@ -262,6 +262,7 @@ svg {
 }
 
 .playlist-button {
+  position: relative;
   width: auto;
   min-height: 44px;
   padding: 0 10px;
@@ -294,8 +295,20 @@ svg {
 .playlist-button[aria-pressed="true"] {
   color: var(--accent-deep);
   -webkit-text-fill-color: currentColor;
-  background: color-mix(in srgb, var(--accent-soft) 68%, transparent);
-  border-color: transparent;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.playlist-button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--accent-deep);
+  border-radius: 50%;
+  transform: translateX(-50%);
 }
 
 @media (hover: hover) and (pointer: fine) {
