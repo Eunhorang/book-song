@@ -984,7 +984,7 @@
     await nextLayout();
     if (!isCurrentSection()) return false;
     alignToTarget();
-    focusTemporarily(target.querySelector("h2, h3"));
+    focusTemporarily(target.querySelector("h1, h2, h3"));
     return true;
   };
 
