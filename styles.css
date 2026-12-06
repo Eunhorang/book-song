@@ -1424,6 +1424,11 @@ svg {
   gap: 9px;
 }
 
+.clear-personal-library-actions .search-field {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .clear-personal-library-confirm {
   color: #fff;
   background: var(--danger);
@@ -1505,9 +1510,9 @@ svg {
 
 .journal-reflection-form select:focus,
 .journal-reflection-form textarea:focus {
-  border-color: color-mix(in srgb, var(--focus) 65%, white);
-  outline: 3px solid color-mix(in srgb, var(--focus) 28%, transparent);
-  outline-offset: 1px;
+  border-color: var(--focus);
+  outline: 3px solid color-mix(in srgb, var(--focus) 75%, white);
+  outline-offset: 2px;
 }
 
 .journal-track-question {
@@ -1613,6 +1618,7 @@ svg {
   font-size: 0.9rem;
   line-height: 1.7;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .journal-reflection-card-actions {
@@ -1696,10 +1702,11 @@ svg {
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.search-field:focus-within {
-  border-color: color-mix(in srgb, var(--focus) 60%, white);
-  outline: 3px solid rgba(10, 91, 176, 0.18);
-  outline-offset: 1px;
+.search-field:focus-within,
+.filter-field:focus-within {
+  border-color: var(--focus);
+  outline: 3px solid color-mix(in srgb, var(--focus) 75%, white);
+  outline-offset: 2px;
 }
 
 .search-field svg {
@@ -2932,9 +2939,16 @@ noscript {
   }
 
   .site-header[data-condensed="true"] .header-playback .playlist-status {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-box-pack: center;
+    -webkit-line-clamp: 2;
+    padding-top: 4px;
+    padding-bottom: 4px;
     overflow: hidden;
+    line-height: 1.2;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
   }
 
   .header-playback .playlist-status::before {

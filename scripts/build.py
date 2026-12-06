@@ -124,6 +124,7 @@ def build_site_support_files() -> None:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,follow">
+  <meta name="theme-color" content="#e2f1fc">
   <link rel="stylesheet" href="{PUBLIC_SITE_URL}styles.css">
   <title>페이지를 찾을 수 없습니다 | 책이 노래가 될 때</title>
 </head>
