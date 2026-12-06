@@ -561,7 +561,7 @@ svg {
   transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
-.button:hover {
+.button:hover:not(:disabled):not([aria-disabled="true"]) {
   transform: translateY(-2px);
 }
 
@@ -575,7 +575,7 @@ svg {
   background: var(--accent-deep);
 }
 
-.button-primary:hover {
+.button-primary:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-hover);
 }
 
@@ -1057,7 +1057,7 @@ svg {
     transform: translateX(3px);
   }
 
-  .track-share-button:hover:not(:disabled) {
+  .track-share-button:hover:not(:disabled):not([aria-disabled="true"]) {
     background: #fff;
     border-color: var(--track-accent);
     transform: translateY(-1px);
@@ -1945,8 +1945,8 @@ svg {
     border-color: color-mix(in srgb, var(--row-accent) 30%, var(--line));
   }
 
-  .personal-track-button:hover,
-  .personal-track-record-button:hover,
+  .personal-track-button:hover:not(:disabled),
+  .personal-track-record-button:hover:not(:disabled),
   .clear-personal-library-button:hover:not(:disabled) {
     border-color: var(--accent);
     transform: translateY(-1px);
