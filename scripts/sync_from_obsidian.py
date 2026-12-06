@@ -15,12 +15,12 @@ DATA_DIR = ROOT / "data"
 TRACKS_PATH = DATA_DIR / "tracks.json"
 MEDIA_PATH = DATA_DIR / "media.json"
 PALETTES = [
-    {"accent": "#B85C38", "soft": "#F7E5DC", "ink": "#352018"},
-    {"accent": "#397569", "soft": "#E2F0EB", "ink": "#173A34"},
-    {"accent": "#5D64A5", "soft": "#E8EAF7", "ink": "#252952"},
-    {"accent": "#9A6A23", "soft": "#F4EBD8", "ink": "#493313"},
-    {"accent": "#A45267", "soft": "#F6E3E8", "ink": "#4A1F2B"},
-    {"accent": "#47709A", "soft": "#E3ECF5", "ink": "#1D354A"},
+    {"accent": "#2471B3", "soft": "#DDEFFC", "ink": "#0F3A5E"},
+    {"accent": "#147857", "soft": "#D9F5E9", "ink": "#0A3F2D"},
+    {"accent": "#4A5FC1", "soft": "#E4E8FC", "ink": "#1E2A66"},
+    {"accent": "#7552BD", "soft": "#EEE6FB", "ink": "#33215F"},
+    {"accent": "#0B7782", "soft": "#D4F1F1", "ink": "#083E43"},
+    {"accent": "#9049AE", "soft": "#F4E7FA", "ink": "#43205A"},
 ]
 
 
