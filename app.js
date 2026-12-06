@@ -49,6 +49,8 @@
 
   const elements = {
     siteHeader: document.querySelector(".site-header"),
+    skipLink: document.querySelector(".skip-link"),
+    mainContent: document.querySelector("#main-content"),
     songCount: document.querySelector("#song-count"),
     heroListen: document.querySelector("#hero-listen"),
     playerCard: document.querySelector("#player-card"),
@@ -387,9 +389,8 @@
   const openTrackInLibrary = (trackId) => {
     const track = state.tracks.find((item) => item.id === trackId);
     if (!track) return;
+    if (track.id !== state.selectedId) selectTrack(track.id);
     setActiveView("library", { historyMode: "push", focus: true });
-    if (track.id === state.selectedId) updateUrl(track.id);
-    else selectTrack(track.id, { updateUrl: true });
   };
 
   const createPersonalTrackButton = (track) => {
@@ -787,6 +788,9 @@
 
   const normalizeView = (value) => (Object.hasOwn(VIEW_LABELS, value) ? value : "home");
 
+  const isPlainLinkClick = (event) =>
+    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
   const viewFromLocation = () => {
     const url = new URL(window.location.href);
     const requested = url.searchParams.get("view");
@@ -798,7 +802,8 @@
       "#about": "about",
       "#top": "home",
     };
-    if (legacyViews[url.hash]) return legacyViews[url.hash];
+    if (Object.hasOwn(legacyViews, url.hash)) return legacyViews[url.hash];
+    if (EDITORIAL_SECTION_HASHES.has(url.hash)) return "meaning";
     return url.searchParams.has("track") ? "library" : "home";
   };
 
@@ -853,15 +858,29 @@
     const url = new URL(window.location.href);
     const preserveEditorialHash = view === "meaning" && EDITORIAL_SECTION_HASHES.has(url.hash);
     url.searchParams.set("view", view);
+    if (state.selectedId) url.searchParams.set("track", state.selectedId);
     if (!preserveEditorialHash) url.hash = "";
-    window.history[mode === "push" ? "pushState" : "replaceState"]({ view }, "", url);
+    if (url.href !== window.location.href) {
+      window.history[mode === "push" ? "pushState" : "replaceState"](null, "", url);
+    }
+  };
+
+  const selectTrackFromLocation = () => {
+    const requested = new URL(window.location.href).searchParams.get("track");
+    const normalized = normalizeRequestedTrackId(requested);
+    const track = state.tracks.find((item) => item.id === normalized) || state.tracks[0];
+    if (!track) return;
+    if (track.id !== state.selectedId) selectTrack(track.id);
+    if (requested !== null && requested !== track.id) updateViewUrl(state.activeView, "replace");
   };
 
   const focusTemporarily = (element) => {
     if (!element) return;
-    element.tabIndex = -1;
+    if (!element.hasAttribute("tabindex")) {
+      element.tabIndex = -1;
+      element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+    }
     element.focus({ preventScroll: true });
-    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
   };
 
   const focusViewHeading = (view) => {
@@ -871,8 +890,10 @@
 
   const restoreEditorialSectionFromLocation = async () => {
     if (state.activeView !== "meaning" || !EDITORIAL_SECTION_HASHES.has(window.location.hash)) return false;
-    const target = document.querySelector(window.location.hash);
+    const hash = window.location.hash;
+    const target = document.querySelector(hash);
     if (!target || target.closest("[hidden]")) return false;
+    const isCurrentSection = () => state.activeView === "meaning" && window.location.hash === hash;
     const nextLayout = () => new Promise((resolve) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
     const alignToTarget = () => {
       updateHeaderDensity();
@@ -882,8 +903,10 @@
       window.scrollTo({ top: Math.max(0, targetTop), left: 0, behavior: "instant" });
     };
     await nextLayout();
+    if (!isCurrentSection()) return false;
     alignToTarget();
     await nextLayout();
+    if (!isCurrentSection()) return false;
     alignToTarget();
     focusTemporarily(target.querySelector("h2, h3"));
     return true;
@@ -933,14 +956,21 @@
     if (options.historyMode) updateViewUrl(view, options.historyMode);
     updateDocumentTitle();
     if (options.announce !== false) text(elements.viewStatus, `${VIEW_LABELS[view]} 화면을 열었습니다.`);
-    if (options.resetScroll !== false) window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    if (options.resetScroll !== false) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     if (options.focus) window.requestAnimationFrame(() => focusViewHeading(view));
   };
 
   const bindViewNavigation = () => {
+    window.history.scrollRestoration = "manual";
+    elements.skipLink.addEventListener("click", (event) => {
+      if (!isPlainLinkClick(event)) return;
+      event.preventDefault();
+      elements.mainContent.scrollIntoView({ block: "start", behavior: "instant" });
+      elements.mainContent.focus({ preventScroll: true });
+    });
     for (const link of elements.viewLinks) {
       link.addEventListener("click", (event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!isPlainLinkClick(event)) return;
         event.preventDefault();
         setActiveView(link.dataset.viewLink, { historyMode: "push", focus: true });
       });
@@ -949,6 +979,8 @@
       const view = viewFromLocation();
       const restoreEditorialSection = view === "meaning" && EDITORIAL_SECTION_HASHES.has(window.location.hash);
       setActiveView(view, { focus: !restoreEditorialSection, resetScroll: !restoreEditorialSection });
+      selectTrackFromLocation();
+      if (view === "journal" && !journalEditorDirty && state.selectedId) selectJournalTrack(state.selectedId);
       if (restoreEditorialSection) await restoreEditorialSectionFromLocation();
     });
   };
@@ -1368,8 +1400,9 @@
 
     button.append(number, copy, stateLabel);
     button.addEventListener("click", () => {
-      selectTrack(track.id, { updateUrl: true });
-      document.querySelector("#listen").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (track.id !== state.selectedId) selectTrack(track.id, { historyMode: "push" });
+      elements.playerTitle.scrollIntoView({ block: "start", behavior: "instant" });
+      focusTemporarily(elements.playerTitle);
     });
 
     const favoriteButton = document.createElement("button");
@@ -1560,13 +1593,6 @@
     renderMeanings(track);
   };
 
-  const updateUrl = (trackId) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("track", trackId);
-    url.hash = "";
-    window.history.replaceState({}, "", url);
-  };
-
   const selectTrack = (trackId, options = {}) => {
     if (!options.preservePlaylist && playlistIsActive()) clearPlaylist();
     const track = state.tracks.find((item) => item.id === trackId) || state.tracks[0];
@@ -1589,17 +1615,19 @@
     renderSourceSwitch(track);
     if (state.repeatOne && !["audio", "video"].includes(state.mediaMode)) setRepeatOneState(false);
     renderDetails(track);
-    renderLibrary();
+    for (const link of elements.viewLinks) {
+      link.href = `?view=${link.dataset.viewLink}&track=${track.id}`;
+    }
     updatePlayCountViews();
     updatePlaylistControls();
     updateDocumentTitle();
-    if (options.updateUrl) updateUrl(track.id);
+    if (options.historyMode) updateViewUrl(state.activeView, options.historyMode);
   };
 
   const playPlaylistItem = () => {
     if (!playlistIsActive()) return;
     const trackId = state.playlistQueue[state.playlistIndex];
-    selectTrack(trackId, { updateUrl: true, preservePlaylist: true });
+    selectTrack(trackId, { historyMode: "replace", preservePlaylist: true });
     if (state.mediaMode !== "audio" || elements.mainPlayer.hidden) {
       window.setTimeout(advancePlaylist, 0);
       return;
@@ -1638,7 +1666,7 @@
   };
 
   const openSelectedTrackJournal = (event) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!isPlainLinkClick(event)) return;
     event.preventDefault();
     if (!requestJournalTrackSelection(state.selectedId)) return;
     setActiveView("journal", { historyMode: "push", focus: false });
@@ -1705,7 +1733,7 @@
     });
     elements.heroListen.addEventListener("click", () => {
       const firstAvailable = state.tracks.find((track) => mediaStatus(track.id).key !== "pending") || state.tracks[0];
-      if (firstAvailable) selectTrack(firstAvailable.id, { updateUrl: true });
+      if (firstAvailable && firstAvailable.id !== state.selectedId) selectTrack(firstAvailable.id);
       setActiveView("library", { historyMode: "push", focus: true });
     });
     for (const button of elements.shareButtons) button.addEventListener("click", shareSelectedTrack);
@@ -1818,13 +1846,8 @@
       loadPersonalLibrary();
       loadPersonalReflections();
       text(elements.songCount, String(state.tracks.length));
-      const requested = new URL(window.location.href).searchParams.get("track");
-      const normalizedRequested = normalizeRequestedTrackId(requested);
-      const initialTrack = state.tracks.find((track) => track.id === normalizedRequested) || state.tracks[0];
-      if (initialTrack) {
-        const shouldNormalizeUrl = requested !== null && requested !== initialTrack.id;
-        selectTrack(initialTrack.id, { updateUrl: shouldNormalizeUrl });
-      }
+      selectTrackFromLocation();
+      renderLibrary();
       initializeJournalEditor();
       renderPersonalLibrary();
       if (!state.personalStorageAvailable || !state.reflectionStorageAvailable) {
@@ -1863,7 +1886,7 @@
           const track = selectedTrack();
           return track ? sharePayloadForTrack(track) : null;
         },
-        selectTrack: (id) => selectTrack(String(id).padStart(2, "0"), { updateUrl: false }),
+        selectTrack: (id) => selectTrack(String(id).padStart(2, "0")),
         startPlaylist,
         setView: (view) => setActiveView(view, { resetScroll: false, announce: false }),
       };

@@ -34,10 +34,10 @@
 
   <header class="site-header" data-condensed="false">
     <div class="header-inner">
-      <a class="brand" href="?view=home" data-view-link="home">
+      <a class="brand" href="?view=home" data-view-link="home" aria-labelledby="brand-name">
         <img class="brand-mark" src="./assets/brand-symbol.png" width="512" height="512" alt="" decoding="async">
         <span>
-          <strong>책이 노래가 될 때</strong>
+          <strong id="brand-name">책이 노래가 될 때</strong>
           <small>사유음악실</small>
         </span>
       </a>
@@ -76,7 +76,7 @@
     </div>
   </header>
 
-  <main id="main-content">
+  <main id="main-content" tabindex="-1">
     <p class="visually-hidden" id="view-status" aria-live="polite"></p>
     <p class="share-status" id="share-status" role="status" aria-live="polite" aria-atomic="true"></p>
     <section class="hero view-panel" id="top" data-view-panel="home" aria-labelledby="hero-title">
@@ -454,6 +454,6 @@
   </footer>
 
   <noscript>이 웹사이트에서 노래 목록을 살펴보려면 JavaScript를 켜 주세요.</noscript>
-  <script src="./app.js?v=20260812-p05" defer></script>
+  <script src="./app.js?v=20261206-audit1" defer></script>
 </body>
 </html>
