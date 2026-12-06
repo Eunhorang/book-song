@@ -6,7 +6,7 @@
     media: {},
     selectedId: null,
     mediaMode: null,
-    query: "",
+    query: [],
     filter: "all",
     playlistMode: null,
     playlistQueue: [],
@@ -1388,6 +1388,8 @@
     }
   };
 
+  const normalizeSearchText = (value) => value.normalize("NFC").toLocaleLowerCase("ko-KR");
+
   const matchesFilter = (track) => {
     const media = mediaFor(track.id);
     const available = Boolean(media.audio || media.video || media.youtube);
@@ -1399,11 +1401,11 @@
       (state.filter === "youtube" && Boolean(media.youtube)) ||
       (state.filter === "pending" && !available);
     if (!statusMatch) return false;
-    if (!state.query) return true;
-    const searchable = [track.title, track.book, track.author, track.question, track.message]
-      .join(" ")
-      .toLocaleLowerCase("ko-KR");
-    return searchable.includes(state.query);
+    if (state.query.length === 0) return true;
+    const searchable = normalizeSearchText(
+      [track.id, track.title, track.book, track.author, track.question, track.message].join(" "),
+    );
+    return state.query.every((term) => searchable.includes(term));
   };
 
   const selectedTrackRowPlaybackState = () => {
@@ -1770,7 +1772,7 @@
 
   const bindControls = () => {
     elements.trackSearch.addEventListener("input", (event) => {
-      state.query = event.target.value.trim().toLocaleLowerCase("ko-KR");
+      state.query = normalizeSearchText(event.target.value).split(/\s+/).filter(Boolean);
       renderLibrary();
     });
     elements.statusFilter.addEventListener("change", (event) => {
