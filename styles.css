@@ -1866,7 +1866,7 @@ svg {
 .track-row:focus-visible,
 .track-favorite-button:focus-visible {
   z-index: 2;
-  outline: 3px solid color-mix(in srgb, var(--focus) 54%, transparent);
+  outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
 
