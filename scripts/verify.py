@@ -7,12 +7,14 @@ import argparse
 import json
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from datetime import date
 from html import escape
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-REQUIRED=["index.html","styles.css","app.js","site.webmanifest","data/tracks.json","data/media.json","fonts/PretendardVariable.woff2","fonts/LICENSE.txt","assets/brand-main.jpg","assets/brand-symbol.png","assets/favicon-64.png","assets/og-card.png","icons/icon-192.png","icons/icon-512.png","icons/apple-touch-icon.png"]
+REQUIRED=["index.html","404.html","sitemap.xml","styles.css","app.js","site.webmanifest","data/tracks.json","data/media.json","fonts/PretendardVariable.woff2","fonts/LICENSE.txt","assets/brand-main.jpg","assets/brand-symbol.png","assets/favicon-64.png","assets/og-card.png","icons/icon-192.png","icons/icon-512.png","icons/apple-touch-icon.png"]
+PUBLIC_SITE_URL="https://eunhorang.github.io/book-song/"
 PROCESS_WORDS=re.compile(r"Suno|생성형|프롬프트|옵시디언|Obsidian|workflow|draft",re.I)
 SECRET_WORDS=re.compile(r"(?:api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]",re.I)
 EMAIL=re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
@@ -30,6 +32,17 @@ def main() -> None:
             errors.append(f"필수 파일 누락: {relative}")
     if errors:
         raise SystemExit("\n".join(errors))
+    try:
+        sitemap = ET.parse(base / "sitemap.xml")
+        urls = sitemap.findall("s:url/s:loc", {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"})
+        if [url.text for url in urls] != [PUBLIC_SITE_URL]:
+            errors.append("사이트맵에는 공개 표준 주소만 포함해야 합니다.")
+    except ET.ParseError as error:
+        errors.append(f"사이트맵을 읽을 수 없습니다: {error}")
+    not_found = (base / "404.html").read_text(encoding="utf-8")
+    for marker in ['<h1>페이지를 찾을 수 없습니다</h1>', 'content="noindex,follow"', f'href="{PUBLIC_SITE_URL}"']:
+        if marker not in not_found:
+            errors.append(f"404 안내의 필수 표식 누락: {marker}")
     tracks=json.loads((base/"data/tracks.json").read_text(encoding="utf-8"))
     media=json.loads((base/"data/media.json").read_text(encoding="utf-8"))
     expected=[f"{number:02d}" for number in range(1,len(tracks)+1)]
@@ -66,19 +79,22 @@ def main() -> None:
             errors.append(f"{track['id']} 곡별 공유 페이지 누락")
         else:
             share_html=share_page.read_text(encoding="utf-8")
-            share_url=f"https://eunhorang.github.io/book-song/share/{track['id']}/"
+            share_url=f"{PUBLIC_SITE_URL}share/{track['id']}/"
             destination=f"../../?view=meaning&amp;track={track['id']}"
             for marker in [
                 f'<meta property="og:title" content="{escape(track["title"], quote=True)} | 책이 노래가 될 때">',
                 f'<meta property="og:description" content="{escape(track["question"], quote=True)}">',
                 f'<meta property="og:url" content="{share_url}">',
                 f'<link rel="canonical" href="{share_url}">',
+                '<meta name="twitter:image:alt" content="책이 노래가 될 때 프로젝트 로고">',
                 f'href="{destination}"',
                 'content="noindex,follow"',
             ]:
                 if marker not in share_html:
                     errors.append(f"{track['id']} 곡별 공유 메타데이터 누락: {marker}")
     html=(base/"index.html").read_text(encoding="utf-8")
+    if html.count('rel="canonical"') != 1 or f'<link rel="canonical" href="{PUBLIC_SITE_URL}">' not in html:
+        errors.append("첫 화면의 표준 주소가 잘못되었습니다.")
     for marker in ['lang="ko"','id="main-content"','class="skip-link"','id="track-search"','<audio id="main-player"','<video id="video-player"','data-media-kind="empty"','class="header-playback"','aria-label="상단 노래 재생 메뉴"','id="shuffle-button"','id="repeat-one-button"','class="visually-hidden">한 곡 반복</span>','id="playlist-status"','id="playback-toggle-button"','aria-controls="main-player video-player"','data-action="unavailable"','data-playback-state="idle"','id="view-status"','id="share-status"','id="library-journal-card"','id="library-journal-status"','id="personal-library"','id="favorite-track-list"','id="recent-track-list"','id="journal-heading"','id="journal-favorite-count"','id="journal-recent-count"','id="journal-reflection-count"','id="journal-reflection-form"','id="journal-track-select"','aria-describedby="journal-track-question"','id="journal-track-question"','id="journal-reflection-input"','aria-describedby="journal-track-question journal-reflection-help journal-reflection-character-count"','id="journal-reflection-help"','maxlength="300"','id="journal-reflection-character-count"','id="save-journal-reflection"','id="delete-journal-reflection"','id="journal-reflection-list"','id="export-journal-button"','id="clear-personal-library-button"','id="clear-personal-library-dialog"','id="confirm-clear-personal-library"','id="cancel-clear-personal-library"','id="personal-library-status"','이 기기에만 저장되며 서버로 전송되지 않습니다.','data-condensed="false"','id="library-jump"','class="player-detail-link"','id="player-share-button"','id="detail-share-button"','data-view-link="library"','data-view-link="journal"','data-view-link="meaning"','data-view-link="about"','data-view-panel="home"','data-view-panel="library"','data-view-panel="journal"','data-view-panel="meaning"','data-view-panel="about"','aria-live="polite"','id="player-uploaded"','id="player-play-count"','id="detail-uploaded"','id="detail-play-count"','https://book-song-plays-api.vercel.app','class="brand-mark" src="./assets/brand-symbol.png"','class="hero-brand-image" src="./assets/brand-main.jpg"','href="./assets/favicon-64.png"','href="./fonts/PretendardVariable.woff2"']:
         if marker not in html:
             errors.append(f"HTML 접근성 표식 누락: {marker}")
@@ -158,6 +174,8 @@ def main() -> None:
     if ".hero-stats" in stylesheet:
         errors.append("P0-2에서 제거한 첫 화면 통계 CSS가 남아 있습니다.")
     javascript=(base/"app.js").read_text(encoding="utf-8")
+    if 'link[rel="canonical"]' in javascript:
+        errors.append("JavaScript가 정적 표준 주소를 바꿀 수 있습니다.")
     for marker in [
         'const createTrackRow',
         'shell.className = "track-row-shell"',
@@ -299,7 +317,7 @@ def main() -> None:
     for marker in ['const startPlaylist','const advancePlaylist','playlistQueue','shuffleIds','repeatOne: false','repeatOneButton','const syncRepeatOneToPlayers','player.loop = Boolean(','!state.repeatOne &&','playbackQualification.lastMediaTime > player.currentTime + 1','setRepeatOneState(false)','mode === "audio" && !state.repeatOne','const setActiveView','addEventListener("popstate"','activeView','const setHeaderPlaybackStatus','const updatePlaybackToggle','playbackToggleButton.addEventListener("click"','현재 재생 중인 노래는','mediaStatus(track.id).key === "pending"','const audioTracks','const renderAudio','const renderVideo','state.mediaMode === "audio"','bindLocalPlayer(elements.mainPlayer, "audio")','addEventListener("pause"','player.addEventListener("playing"','const bindResponsiveHeader','const updateHeaderMetrics','new ResizeObserver(schedule)','librarySection.scrollIntoView','PLAY_QUALIFICATION_SECONDS = 30','PLAY_COUNTS_ENDPOINT','const loadPlayCounts','const recordQualifiedPlay','const updatePlaybackQualification','credentials: "omit"','addEventListener("timeupdate"','addEventListener("seeking"','uploadedLabel(track)','const normalizeRequestedTrackId','const selectTrackFromLocation','const normalized = normalizeRequestedTrackId(requested)','if (requested !== null && requested !== track.id) updateViewUrl(state.activeView, "replace")','setActiveView(view, { focus: !restoreEditorialSection, resetScroll: !restoreEditorialSection });\n      selectTrackFromLocation();','focusTemporarily(elements.playerTitle)','elements.mainContent.focus({ preventScroll: true })','const shareUrlForTrack','const showShareStatus','shareInProgress','aria-disabled','navigator.share','navigator.clipboard.writeText','document.execCommand("copy")','error.name === "AbortError"','링크를 복사했습니다','공유를 취소했습니다','PERSONAL_LIBRARY_KEY = "book-song:personal-library:v1"','RECENT_TRACK_LIMIT = 6','favorites: []','recent: []','localStorage.getItem(PERSONAL_LIBRARY_KEY)','localStorage.setItem(PERSONAL_LIBRARY_KEY','localStorage.removeItem(PERSONAL_LIBRARY_KEY)','window.addEventListener("storage"','const toggleFavorite','const recordRecentTrack','const clearPersonalLibrary','const openClearPersonalLibraryDialog','favoriteButton.setAttribute("aria-pressed"','recordRecentTrack(state.selectedId)','event.stopPropagation()','shell.append(button, favoriteButton)','(prefers-reduced-motion: reduce)']:
         if marker not in javascript:
             errors.append(f"JavaScript 기능 누락: {marker}")
-    text_files=[p for p in base.rglob("*") if p.is_file() and p.suffix.lower() in {".html",".css",".js",".json",".webmanifest",".svg",".txt"}]
+    text_files=[p for p in base.rglob("*") if p.is_file() and p.suffix.lower() in {".html",".css",".js",".json",".webmanifest",".svg",".txt",".xml"}]
     public_text="\n".join(p.read_text(encoding="utf-8",errors="ignore") for p in text_files)
     checks=[
         (re.compile(r"/Users/|[A-Za-z]:\\\\Users\\\\"),"로컬 경로"),

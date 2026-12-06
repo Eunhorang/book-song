@@ -78,6 +78,7 @@ def share_page_html(track: dict[str, object]) -> str:
   <meta name="twitter:title" content="{title} | 책이 노래가 될 때">
   <meta name="twitter:description" content="{question}">
   <meta name="twitter:image" content="{social_image}">
+  <meta name="twitter:image:alt" content="책이 노래가 될 때 프로젝트 로고">
   <link rel="canonical" href="{share_url}">
   <link rel="icon" href="../../assets/favicon-64.png" type="image/png" sizes="64x64">
   <link rel="stylesheet" href="../../styles.css">
@@ -105,6 +106,40 @@ def build_share_pages(tracks: list[dict[str, object]]) -> None:
         target = DIST / "share" / track_id / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(share_page_html(track), encoding="utf-8")
+
+
+def build_site_support_files() -> None:
+    (DIST / "sitemap.xml").write_text(
+        f'''<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{PUBLIC_SITE_URL}</loc></url>
+</urlset>
+''',
+        encoding="utf-8",
+    )
+    (DIST / "404.html").write_text(
+        f'''<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <link rel="stylesheet" href="{PUBLIC_SITE_URL}styles.css">
+  <title>페이지를 찾을 수 없습니다 | 책이 노래가 될 때</title>
+</head>
+<body>
+  <main class="share-landing">
+    <div class="share-landing-card">
+      <h1>페이지를 찾을 수 없습니다</h1>
+      <p>주소를 확인하거나 첫 화면에서 노래를 찾아보세요.</p>
+      <a class="button button-primary" href="{PUBLIC_SITE_URL}">첫 화면으로 가기</a>
+    </div>
+  </main>
+</body>
+</html>
+''',
+        encoding="utf-8",
+    )
 
 
 def main() -> None:
@@ -159,7 +194,7 @@ def main() -> None:
         encoding="utf-8",
     )
     build_share_pages(tracks)
-    shutil.copy2(DIST / "index.html", DIST / "404.html")
+    build_site_support_files()
     print(
         f"공개 패키지 생성: {len(tracks)}곡, 오디오 {audio_count}개, "
         f"명시적 영상 {video_count}개, 공유 페이지 {len(tracks)}개 → {DIST}"

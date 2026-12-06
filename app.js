@@ -871,41 +871,40 @@
     let documentTitle = "책이 노래가 될 때";
     let socialTitle = documentTitle;
     let description = "책을 요약하지 않습니다. 한 권이 남긴 질문을 노래합니다.";
-    let canonicalUrl = viewUrl.href;
+    let socialUrl = viewUrl.href;
 
     if (state.activeView === "library") {
       documentTitle = "음악 보관함 | 책이 노래가 될 때";
       socialTitle = documentTitle;
       description = "책이 남긴 질문을 노래로 만나는 이정주의 음악 보관함";
       viewUrl.searchParams.set("view", "library");
-      canonicalUrl = viewUrl.href;
+      socialUrl = viewUrl.href;
     } else if (state.activeView === "journal") {
       documentTitle = "나의 기록 | 책이 노래가 될 때";
       socialTitle = documentTitle;
       description = "마음에 담은 노래와 나만의 한 줄을 이 브라우저에 기록하는 개인 감상 공간";
       viewUrl.searchParams.set("view", "journal");
-      canonicalUrl = viewUrl.href;
+      socialUrl = viewUrl.href;
     } else if (state.activeView === "meaning") {
       documentTitle = `${track ? `${track.title} · ` : ""}가사와 의미 | 책이 노래가 될 때`;
       socialTitle = track ? `${track.title} | 책이 노래가 될 때` : documentTitle;
       description = track?.question || "한 곡의 생활 장면과 책이 남긴 질문을 가사와 해석으로 만나 보세요.";
-      canonicalUrl = track ? shareUrlForTrack(track) : viewUrl.href;
+      socialUrl = track ? shareUrlForTrack(track) : viewUrl.href;
     } else if (state.activeView === "about") {
       documentTitle = "프로젝트 소개 | 책이 노래가 될 때";
       socialTitle = documentTitle;
       description = "한 권이 남긴 질문을 생활의 언어와 노래로 기록하는 사유음악실";
       viewUrl.searchParams.set("view", "about");
-      canonicalUrl = viewUrl.href;
+      socialUrl = viewUrl.href;
     }
 
     document.title = documentTitle;
     setMetaContent('meta[name="description"]', description);
     setMetaContent('meta[property="og:title"]', socialTitle);
     setMetaContent('meta[property="og:description"]', description);
-    setMetaContent('meta[property="og:url"]', canonicalUrl);
+    setMetaContent('meta[property="og:url"]', socialUrl);
     setMetaContent('meta[name="twitter:title"]', socialTitle);
     setMetaContent('meta[name="twitter:description"]', description);
-    document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonicalUrl);
   };
 
   const updateViewUrl = (view, mode) => {
