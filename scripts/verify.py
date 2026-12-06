@@ -116,6 +116,9 @@ def main() -> None:
         errors.append("삭제 요청된 모든 노래 재생 버튼이 남아 있습니다.")
     if '<video id="main-player"' in html:
         errors.append("기본 플레이어가 영상 요소로 남아 있습니다.")
+    for player_id in ("main-player", "video-player"):
+        if not re.search(rf'<(?:audio|video) id="{player_id}"[^>]*\bpreload="none"', html):
+            errors.append(f"사용자가 재생하기 전에 미디어를 요청할 수 있습니다: {player_id}")
     stylesheet=(base/"styles.css").read_text(encoding="utf-8")
     for marker in [".site-header", "position: sticky", '--site-header-height', '.site-header[data-condensed="true"]', ".header-playback", ".repeat-one-button", '.playlist-status[data-playback-state="playing"]', 'animation: playback-record-spin', 'animation-play-state: paused', 'animation-play-state: running', '@keyframes playback-record-spin', '@media (prefers-reduced-motion: reduce)', 'animation: none !important', '--fade-content-duration: 260ms', 'animation: fade-content-enter var(--fade-content-duration)', '@keyframes fade-content-enter', ".playback-toggle-button", '[data-action="pause"]', ':not([aria-pressed="true"])', '-webkit-text-fill-color: currentColor', ".hero-title-line", '.media-stage[data-media-kind="audio"]', "#video-player", 'font-family: "Pretendard"', 'url("./fonts/PretendardVariable.woff2")', '.hero-brand-image', 'background-image: url("./assets/brand-main.jpg")', '.section-jump', '.player-detail-link', '.track-share-button', '.player-actions', '.share-status', '.library-journal-card', '.journal', '.journal-summary', '.journal-privacy-note', '.personal-library', '.personal-track-list', '.personal-track-button', '.personal-track-record-button', '.journal-reflection-form', '.journal-reflection-card', '.journal-management', '.track-list', '.track-row-shell', '.track-row', '.track-row-state', '.track-favorite-button', '.clear-personal-library-dialog', '.track-meta', 'aspect-ratio: 16 / 9', 'color: #756a5f']:
         if marker not in stylesheet:
@@ -283,7 +286,7 @@ def main() -> None:
         'if (event.key === null)',
         'clearPersonalLibraryDialog.addEventListener("cancel"',
         'addEventListener("beforeunload"',
-        'if (track.id !== state.selectedId) selectTrack(track.id);\n    setActiveView("library", { historyMode: "push", focus: true });',
+        'if (track.id !== state.selectedId || activeLocalPlayer()?.hidden) selectTrack(track.id);\n    setActiveView("library", { historyMode: "push", focus: true });',
         'new Blob(',
         'URL.createObjectURL(',
         'URL.revokeObjectURL('

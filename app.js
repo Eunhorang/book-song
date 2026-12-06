@@ -389,7 +389,7 @@
   const openTrackInLibrary = (trackId) => {
     const track = state.tracks.find((item) => item.id === trackId);
     if (!track) return;
-    if (track.id !== state.selectedId) selectTrack(track.id);
+    if (track.id !== state.selectedId || activeLocalPlayer()?.hidden) selectTrack(track.id);
     setActiveView("library", { historyMode: "push", focus: true });
   };
 
@@ -1011,6 +1011,9 @@
     return null;
   };
 
+  const isActiveLocalPlayer = (player) =>
+    player === activeLocalPlayer() && !player.hidden && player.hasAttribute("src");
+
   const loadPlayCounts = async () => {
     try {
       const response = await fetch(PLAY_COUNTS_ENDPOINT, {
@@ -1193,7 +1196,7 @@
   const updatePlaybackToggle = () => {
     const track = selectedTrack();
     const player = activeLocalPlayer();
-    const controllable = track && player && !player.hidden && Boolean(player.getAttribute("src"));
+    const controllable = track && player && isActiveLocalPlayer(player);
     if (!controllable) {
       setPlaybackToggle("unavailable", "재생 제어", "재생할 수 있는 보관 음원이 선택되지 않았습니다", true);
       return;
@@ -1208,7 +1211,7 @@
       return;
     }
     if (player.currentTime > 0) {
-      setPlaybackToggle("resume", "이어 재생", `${title} 이어서 재생`);
+      setPlaybackToggle("resume", "이어서 재생", `${title} 이어서 재생`);
       return;
     }
     setPlaybackToggle("play", "재생", `${title} 재생`);
@@ -1217,15 +1220,15 @@
   const updateRepeatOneButton = () => {
     const track = selectedTrack();
     const player = activeLocalPlayer();
-    const controllable = track && player && !player.hidden && Boolean(player.getAttribute("src"));
+    const controllable = track && player && isActiveLocalPlayer(player);
     const pressed = state.repeatOne;
     elements.repeatOneButton.disabled = !controllable;
     elements.repeatOneButton.setAttribute("aria-pressed", pressed ? "true" : "false");
     const label = controllable
-      ? `〈${track.title}〉 한 곡 반복 ${pressed ? "끄기" : "켜기"}`
+      ? `〈${track.title}〉 한 곡 반복`
       : "반복할 수 있는 보관 음원이 선택되지 않았습니다";
     elements.repeatOneButton.setAttribute("aria-label", label);
-    elements.repeatOneButton.title = label;
+    elements.repeatOneButton.title = controllable ? `${label} ${pressed ? "끄기" : "켜기"}` : label;
   };
 
   const updatePlaylistControls = (message = "") => {
@@ -1400,7 +1403,9 @@
 
     button.append(number, copy, stateLabel);
     button.addEventListener("click", () => {
-      if (track.id !== state.selectedId) selectTrack(track.id, { historyMode: "push" });
+      if (track.id !== state.selectedId || activeLocalPlayer()?.hidden) {
+        selectTrack(track.id, { historyMode: "push" });
+      }
       elements.playerTitle.scrollIntoView({ block: "start", behavior: "instant" });
       focusTemporarily(elements.playerTitle);
     });
@@ -1456,12 +1461,15 @@
     elements.mediaStage.dataset.mediaKind = "empty";
   };
 
-  const showEmptyMedia = (message) => {
+  const showEmptyMedia = (
+    message = "음원을 준비하고 있습니다",
+    description = "음원이 공개되면 여기서 들을 수 있습니다.",
+  ) => {
     resetMedia();
     const strong = elements.mediaEmpty.querySelector("strong");
     const paragraph = elements.mediaEmpty.querySelector("p");
-    strong.textContent = message || "음원을 준비하고 있습니다";
-    paragraph.textContent = "MP3 또는 MP4 음원이 연결되면 영상 없이 음악만 재생됩니다.";
+    strong.textContent = message;
+    paragraph.textContent = description;
     elements.mediaEmpty.hidden = false;
   };
 
@@ -1474,7 +1482,6 @@
     elements.mainPlayer.src = `./${path}`;
     elements.mainPlayer.hidden = false;
     elements.mediaStage.dataset.mediaKind = "audio";
-    elements.mainPlayer.load();
     syncRepeatOneToPlayers();
   };
 
@@ -1487,7 +1494,6 @@
     elements.videoPlayer.src = `./${path}`;
     elements.videoPlayer.hidden = false;
     elements.mediaStage.dataset.mediaKind = "video";
-    elements.videoPlayer.load();
     syncRepeatOneToPlayers();
   };
 
@@ -1544,15 +1550,20 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = option.label;
+      button.dataset.mediaMode = option.key;
       button.setAttribute("aria-pressed", option.key === state.mediaMode ? "true" : "false");
       button.addEventListener("click", () => {
+        if (option.key === state.mediaMode && !activeLocalPlayer()?.hidden) return;
         if (playlistIsActive() && option.key !== "audio") {
-          clearPlaylist("영상 재생을 선택하여 랜덤 재생을 종료했습니다.");
+          clearPlaylist();
         }
         if (state.repeatOne && !["audio", "video"].includes(option.key)) setRepeatOneState(false);
         resetPlaybackQualification();
         state.mediaMode = option.key;
-        renderSourceSwitch(track);
+        for (const choice of elements.sourceSwitch.querySelectorAll("button")) {
+          choice.setAttribute("aria-pressed", choice.dataset.mediaMode === option.key ? "true" : "false");
+        }
+        renderMediaMode();
         updatePlaylistControls();
       });
       elements.sourceSwitch.append(button);
@@ -1624,21 +1635,28 @@
     if (options.historyMode) updateViewUrl(state.activeView, options.historyMode);
   };
 
+  const playLocalMedia = (player) => {
+    const source = player.getAttribute("src");
+    player.play().catch((error) => {
+      if (error.name === "AbortError" || !isActiveLocalPlayer(player) || player.getAttribute("src") !== source || player.error) return;
+      updatePlaylistControls(error.name === "NotAllowedError" && playlistIsActive()
+        ? "상단의 재생 버튼을 누르면 랜덤 재생이 이어집니다."
+        : "재생을 시작하지 못했습니다. 상단의 재생 버튼을 다시 눌러 주세요.");
+    });
+  };
+
   const playPlaylistItem = () => {
     if (!playlistIsActive()) return;
     const trackId = state.playlistQueue[state.playlistIndex];
     selectTrack(trackId, { historyMode: "replace", preservePlaylist: true });
     if (state.mediaMode !== "audio" || elements.mainPlayer.hidden) {
-      window.setTimeout(advancePlaylist, 0);
+      const queue = state.playlistQueue;
+      window.setTimeout(() => {
+        if (state.playlistQueue === queue) advancePlaylist();
+      }, 0);
       return;
     }
-    updatePlaylistControls();
-    const playback = elements.mainPlayer.play();
-    if (playback && typeof playback.catch === "function") {
-      playback.catch(() => {
-        updatePlaylistControls("자동 재생이 차단되었습니다. 음악 플레이어의 재생 버튼을 누르면 랜덤 재생이 이어집니다.");
-      });
-    }
+    playLocalMedia(elements.mainPlayer);
   };
 
   const advancePlaylist = () => {
@@ -1733,12 +1751,21 @@
     });
     elements.heroListen.addEventListener("click", () => {
       const firstAvailable = state.tracks.find((track) => mediaStatus(track.id).key !== "pending") || state.tracks[0];
-      if (firstAvailable && firstAvailable.id !== state.selectedId) selectTrack(firstAvailable.id);
-      setActiveView("library", { historyMode: "push", focus: true });
+      if (!firstAvailable) return;
+      openTrackInLibrary(firstAvailable.id);
+      const player = activeLocalPlayer();
+      if (player && isActiveLocalPlayer(player) && player.paused) playLocalMedia(player);
     });
     for (const button of elements.shareButtons) button.addEventListener("click", shareSelectedTrack);
     elements.editorialJournalLink.addEventListener("click", openSelectedTrackJournal);
-    elements.shuffleButton.addEventListener("click", () => startPlaylist("shuffle"));
+    elements.shuffleButton.addEventListener("click", () => {
+      if (state.playlistMode === "shuffle") {
+        clearPlaylist();
+        text(elements.viewStatus, "랜덤 재생을 껐습니다.");
+        return;
+      }
+      startPlaylist("shuffle");
+    });
     elements.repeatOneButton.addEventListener("click", () => {
       if (elements.repeatOneButton.disabled) return;
       const next = !state.repeatOne;
@@ -1764,29 +1791,30 @@
         resetPlaybackQualification();
         player.currentTime = 0;
       }
-      const playback = player.play();
-      if (playback && typeof playback.catch === "function") {
-        playback.catch(() => updatePlaylistControls("재생을 시작하지 못했습니다. 플레이어의 재생 버튼을 눌러 주세요."));
-      }
+      playLocalMedia(player);
     });
 
     const bindLocalPlayer = (player, mode) => {
       player.addEventListener("ended", () => {
+        if (!isActiveLocalPlayer(player) || !player.ended) return;
         updatePlaylistControls();
         if (mode === "audio" && !state.repeatOne) advancePlaylist();
       });
       player.addEventListener("play", () => {
+        if (!isActiveLocalPlayer(player) || player.paused) return;
         const session = qualificationFor(player);
         session.lastMediaTime = Number(player.currentTime) || 0;
         updatePlaylistControls();
       });
       player.addEventListener("playing", () => {
+        if (!isActiveLocalPlayer(player) || player.paused) return;
         recordRecentTrack(state.selectedId);
         const session = qualificationFor(player);
         session.lastMediaTime = Number(player.currentTime) || 0;
         updatePlaylistControls();
       });
       player.addEventListener("pause", () => {
+        if (!isActiveLocalPlayer(player) || !player.paused) return;
         if (playbackQualification?.player === player) {
           playbackQualification.lastMediaTime = Number(player.currentTime) || 0;
         }
@@ -1802,12 +1830,18 @@
           playbackQualification.lastMediaTime = Number(player.currentTime) || 0;
         }
       });
-      player.addEventListener("timeupdate", () => updatePlaybackQualification(player));
+      player.addEventListener("timeupdate", () => {
+        if (isActiveLocalPlayer(player)) updatePlaybackQualification(player);
+      });
       player.addEventListener("error", () => {
+        if (!isActiveLocalPlayer(player) || !player.error) return;
         const shouldAdvance = mode === "audio" && playlistIsActive();
-        showEmptyMedia(mode === "audio" ? "음원 파일을 불러오지 못했습니다" : "영상 파일을 불러오지 못했습니다");
+        showEmptyMedia(
+          mode === "audio" ? "음원 파일을 불러오지 못했습니다" : "영상 파일을 불러오지 못했습니다",
+          "곡 목록에서 이 노래를 다시 선택해 보세요.",
+        );
         updatePlaylistControls(`재생 오류 · 〈${selectedTrack()?.title || "선택한 노래"}〉`);
-        if (shouldAdvance) window.setTimeout(advancePlaylist, 0);
+        if (shouldAdvance) advancePlaylist();
       });
     };
     bindLocalPlayer(elements.mainPlayer, "audio");
@@ -1846,6 +1880,7 @@
       loadPersonalLibrary();
       loadPersonalReflections();
       text(elements.songCount, String(state.tracks.length));
+      elements.heroListen.disabled = state.tracks.length === 0;
       selectTrackFromLocation();
       renderLibrary();
       initializeJournalEditor();
